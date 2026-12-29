@@ -1,0 +1,1424 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bill Splitter · 聚會分賬小幫手</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+HK:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bgApp: '#F3F7F6',
+            surface: '#FFFFFF',
+            ink: '#171C1B',
+            inkMuted: '#86928F',
+            mint: '#25B99A',
+            mintDark: '#1C9A7F',
+            mintSoft: '#E3F7F2',
+            danger: '#E55353',
+            warn: '#F59E0B',
+          },
+          fontFamily: {
+            sans: ['Inter', '"Noto Sans HK"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          },
+          boxShadow: {
+            card: '0 6px 24px rgba(23, 28, 27, 0.05)',
+            pill: '0 10px 30px rgba(23, 28, 27, 0.10)',
+            fab: '0 10px 24px rgba(37, 185, 154, 0.35)',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      background-color: #F3F7F6;
+      color: #171C1B;
+      font-family: Inter, "Noto Sans HK", -apple-system, sans-serif;
+    }
+    .card-soft {
+      background: #FFFFFF;
+      border-radius: 22px;
+      box-shadow: 0 6px 24px rgba(23, 28, 27, 0.05);
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .amount-input::placeholder { color: #B6BEBC; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center bg-bgApp text-ink">
+  <div id="app" class="w-full max-w-[460px] min-h-screen flex flex-col relative bg-bgApp"></div>
+
+  <!-- Full-screen / Modal Overlay Root -->
+  <div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 backdrop-blur-[2px] p-4"></div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-[60] pointer-events-none opacity-0 transition-opacity duration-200 bg-ink text-white text-sm font-medium px-4 py-2 rounded-full shadow-lg"></div>
+
+  <script>
+    const STORAGE_KEY = 'bill_splitter_modern_v2';
+    const PRESET_CURRENCIES = ['HKD', 'RMB', 'JPY', 'USD', 'EUR', 'GBP', 'TWD', 'KRW', '自訂'];
+    const CURRENCY_SYMBOLS = { HKD: '$', USD: '$', TWD: 'NT$', RMB: '¥', JPY: '¥', EUR: '€', GBP: '£', KRW: '₩' };
+
+    const I18N = {
+      en: {
+        appTitle: 'Bill Splitter',
+        navHome: 'Home',
+        navGroups: 'Groups',
+        navActivity: 'Activity',
+        navSettings: 'Settings',
+        createExpenses: 'Create Expenses',
+        editExpense: 'Edit Expense',
+        saveChanges: 'Save Changes',
+        cancel: 'Cancel',
+        done: 'Done',
+        add: 'Add',
+        edit: 'Edit',
+        totalOwe: 'Total amount you owe',
+        totalLent: 'Total amount you lent',
+        noOwes: 'You have no owes',
+        noLents: 'You have no lents',
+        recentActivity: 'Recent Activity',
+        viewAll: 'View All',
+        noRecentActivity: 'No recent activity',
+        allFriends: 'All Friends',
+        noFriendsYet: 'No friends yet. Tap + to add.',
+        noDebts: 'No debts',
+        gets: 'Gets',
+        owes: 'Owes',
+        groupsTitle: 'Groups & Members',
+        groupDetails: 'Group Details',
+        groupName: 'Group Name',
+        groupDate: 'Group Date',
+        currenciesRates: 'Currencies & Rates',
+        addCurrency: '+ Add Currency',
+        settleCurrency: 'Settlement Currency',
+        members: 'Members',
+        addFriendPlaceholder: 'Enter friend name',
+        activityTitle: 'Activity & Settlement',
+        settlementTransfers: 'Settlement Transfers',
+        noTransfersNeeded: 'Everyone is settled up!',
+        totalSpent: 'Total Spent',
+        allExpenses: 'All Expenses',
+        noExpensesYet: 'No expenses recorded yet',
+        copyReport: 'Copy Report',
+        downloadTxt: 'Download .txt',
+        settingsTitle: 'Settings',
+        languageTitle: 'Interface Language',
+        languageDesc: 'Choose display language for the app.',
+        resetTitle: 'Start New Party / Reset',
+        resetDesc: 'Clear all current expenses and start fresh.',
+        resetBtn: 'Reset All Data',
+        howMuch: 'How much was it?',
+        selectGroup: 'Select Group',
+        chooseGroup: 'Choose a group',
+        description: 'Description',
+        whatFor: 'What was this for?',
+        paidBy: 'Paid by',
+        split: 'Split',
+        transactionDate: 'Transaction Date',
+        note: 'Note',
+        notePlaceholder: 'Add a note (optional)',
+        equally: '= Equally',
+        remainder: 'Remainder',
+        custom: 'Custom',
+        splitSettings: 'Split Settings',
+        splitEqual: 'Equal Split',
+        splitRemainder: 'Remainder Split',
+        splitCustom: 'Custom Amount',
+        whoPaidTitle: 'Who paid?',
+        whoPaidSubtitle: 'Enter amounts paid by one or more people.',
+        expenseTotalLabel: 'Expense',
+        paidTotalLabel: 'Paid',
+        addFriendTitle: 'Add Friend',
+        multiplierLabel: 'Multiplier',
+        enterFriendName: 'Please enter a friend name',
+        nameAlreadyExists: 'Name already exists',
+        addedFriend: 'Added',
+      },
+      zh: {
+        appTitle: '聚會分賬',
+        navHome: '首頁',
+        navGroups: '群組',
+        navActivity: '結算紀錄',
+        navSettings: '設定',
+        createExpenses: '新增使費',
+        editExpense: '修改使費',
+        saveChanges: '儲存修改',
+        cancel: '取消',
+        done: '完成',
+        add: '新增',
+        edit: '修改',
+        totalOwe: '總計應付',
+        totalLent: '總計應收',
+        noOwes: '目前無需付款',
+        noLents: '目前無應收款項',
+        recentActivity: '最近活動',
+        viewAll: '查看全部',
+        noRecentActivity: '暫無最近活動',
+        allFriends: '所有朋友',
+        noFriendsYet: '尚未加入朋友，點擊 + 新增。',
+        noDebts: '已結清',
+        gets: '應收',
+        owes: '應付',
+        groupsTitle: '群組與成員',
+        groupDetails: '聚會基本資料',
+        groupName: '聚會名稱',
+        groupDate: '聚會日期',
+        currenciesRates: '貨幣與匯率',
+        addCurrency: '+ 新增貨幣',
+        settleCurrency: '結算貨幣',
+        members: '參與成員',
+        addFriendPlaceholder: '輸入朋友名字',
+        activityTitle: '活動與結算',
+        settlementTransfers: '最終轉賬指引',
+        noTransfersNeeded: '大家已經互不相欠，無需轉賬！',
+        totalSpent: '每人實際消費',
+        allExpenses: '全部使費明細',
+        noExpensesYet: '尚未記錄任何使費',
+        copyReport: '複製報表',
+        downloadTxt: '下載 .txt',
+        settingsTitle: '設定',
+        languageTitle: '介面語言',
+        languageDesc: '選擇應用程式顯示語言。',
+        resetTitle: '開始新聚會 / 重設',
+        resetDesc: '清空目前所有使費並重新開始。',
+        resetBtn: '重設所有資料',
+        howMuch: '消費金額是多少？',
+        selectGroup: '選擇群組',
+        chooseGroup: '選擇一個群組',
+        description: '項目名稱',
+        whatFor: '這筆消費是什麼？',
+        paidBy: '付錢人',
+        split: '攤分方式',
+        transactionDate: '消費日期',
+        note: '備註',
+        notePlaceholder: '加入備註（選填）',
+        equally: '= 總額均分',
+        remainder: '餘額均分',
+        custom: '自訂金額',
+        splitSettings: '攤分設定',
+        splitEqual: '總額均分',
+        splitRemainder: '餘額均分',
+        splitCustom: '自訂金額',
+        whoPaidTitle: '誰付了錢？',
+        whoPaidSubtitle: '可由一人或多人共同預支金額。',
+        expenseTotalLabel: '消費總額',
+        paidTotalLabel: '已填',
+        addFriendTitle: '新增朋友',
+        multiplierLabel: '倍率',
+        enterFriendName: '請輸入朋友名字',
+        nameAlreadyExists: '名字已經存在',
+        addedFriend: '已新增',
+      },
+    };
+
+    function t(key) {
+      const lang = state?.lang || 'en';
+      return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+    }
+
+    function todayISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatShortDate(iso) {
+      if (!iso) return '';
+      const [y, m, d] = iso.split('-');
+      return `${parseInt(m, 10)}/${parseInt(d, 10)}/${String(y).slice(2)}`;
+    }
+
+    function defaultState() {
+      return {
+        lang: 'en', // 'en' | 'zh'
+        tab: 'home', // 'home' | 'groups' | 'activity' | 'settings'
+        creating: false,
+        partyName: 'Weekend Trip',
+        partyDate: todayISO(),
+        currencies: [{ code: 'HKD', custom: '', rate: 1 }],
+        settleCurrency: 'HKD',
+        people: [],
+        expenses: [],
+        editingIndex: -1,
+      };
+    }
+
+    function normalizePeople(rawPeople) {
+      if (!Array.isArray(rawPeople)) return [];
+      return rawPeople
+        .map(p => {
+          if (typeof p === 'string') return { name: p, multiplier: 1 };
+          if (p && typeof p === 'object') {
+            const mult = parseFloat(p.multiplier);
+            return { name: String(p.name || '').trim(), multiplier: Number.isFinite(mult) && mult > 0 ? mult : 1 };
+          }
+          return null;
+        })
+        .filter(p => p && p.name);
+    }
+
+    function getPeopleNames() {
+      return state.people.map(p => p.name);
+    }
+
+    function getPersonMultiplier(name) {
+      const found = state.people.find(p => p.name === name);
+      const mult = found ? parseFloat(found.multiplier) : 1;
+      return Number.isFinite(mult) && mult > 0 ? mult : 1;
+    }
+
+    function formatMultBadge(name) {
+      const mult = getPersonMultiplier(name);
+      if (Math.abs(mult - 1) < 0.0001) return '';
+      const clean = Number.isInteger(mult) ? String(mult) : String(Math.round(mult * 100) / 100);
+      return `<span class="ml-1.5 text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-mintSoft text-mintDark tabular-nums">x${clean}</span>`;
+    }
+
+    let state = loadState();
+    let formDraft = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const merged = { ...defaultState(), ...JSON.parse(raw) };
+        merged.people = normalizePeople(merged.people);
+        return merged;
+      } catch (e) {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 2200);
+    }
+
+    function fmtNum(n) {
+      const r = Math.round((n || 0) * 100) / 100;
+      return r.toFixed(2);
+    }
+
+    function getCurrencyCode(c) {
+      if (c.code === '自訂') return (c.custom || '').trim();
+      return c.code;
+    }
+
+    function getCurrencyMap() {
+      const map = {};
+      state.currencies.forEach(c => {
+        const code = getCurrencyCode(c);
+        if (code) map[code] = parseFloat(c.rate) || 1;
+      });
+      return map;
+    }
+
+    function getCurrSymbol(code) {
+      return CURRENCY_SYMBOLS[code] || '$';
+    }
+
+    function ensureValidSettleCurrency() {
+      const map = getCurrencyMap();
+      const keys = Object.keys(map);
+      if (keys.length && !map[state.settleCurrency]) {
+        state.settleCurrency = keys[0];
+      }
+    }
+
+    function openModal(html) {
+      const root = document.getElementById('modal-root');
+      root.innerHTML = html;
+      root.classList.remove('hidden');
+      root.classList.add('flex');
+    }
+
+    function closeModal() {
+      const root = document.getElementById('modal-root');
+      root.classList.add('hidden');
+      root.classList.remove('flex');
+      root.innerHTML = '';
+    }
+
+    // ==================== CALCULATION ====================
+    function computeSettlement() {
+      const currencies = getCurrencyMap();
+      const settleCurr = state.settleCurrency || 'HKD';
+      const peopleNames = getPeopleNames();
+      const balances = Object.fromEntries(peopleNames.map(p => [p, 0]));
+      const totalSpent = Object.fromEntries(peopleNames.map(p => [p, 0]));
+
+      state.expenses.forEach(exp => {
+        const rate = currencies[exp.currency] || 1;
+        const settleAmt = exp.amount * rate;
+        exp.payers.forEach(p => {
+          if (balances[p.name] !== undefined) balances[p.name] += p.amount * rate;
+        });
+
+        let customTotal = 0;
+        let remWeightTotal = 0;
+        let eqWeightTotal = 0;
+        exp.split.forEach(s => {
+          const w = getPersonMultiplier(s.name);
+          if (s.mode === 2) customTotal += s.value * rate;
+          else if (s.mode === 1) remWeightTotal += w;
+          else eqWeightTotal += w;
+        });
+        const eqUnit = eqWeightTotal > 0 ? settleAmt / eqWeightTotal : 0;
+        const remAmt = Math.max(0, settleAmt - customTotal);
+        const remUnit = remWeightTotal > 0 ? remAmt / remWeightTotal : 0;
+
+        exp.split.forEach(s => {
+          const w = getPersonMultiplier(s.name);
+          const share = s.mode === 0 ? eqUnit * w : s.mode === 1 ? remUnit * w : s.value * rate;
+          if (balances[s.name] !== undefined) {
+            balances[s.name] -= share;
+            totalSpent[s.name] += share;
+          }
+        });
+      });
+
+      const debtors = [], creditors = [];
+      let totalOwe = 0, totalLent = 0;
+      Object.entries(balances).forEach(([p, b]) => {
+        if (b < -0.01) { debtors.push([p, -b]); totalOwe += -b; }
+        else if (b > 0.01) { creditors.push([p, b]); totalLent += b; }
+      });
+
+      const transfers = [];
+      let i = 0, j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const amt = Math.min(debtors[i][1], creditors[j][1]);
+        transfers.push({ from: debtors[i][0], to: creditors[j][0], amount: amt });
+        debtors[i][1] -= amt;
+        creditors[j][1] -= amt;
+        if (debtors[i][1] < 0.01) i++;
+        if (creditors[j][1] < 0.01) j++;
+      }
+      return { settleCurr, totalSpent, transfers, balances, currencies, totalOwe, totalLent };
+    }
+
+    function generateReportText() {
+      const { settleCurr, totalSpent, transfers } = computeSettlement();
+      const peopleNames = getPeopleNames();
+      return [
+        '========================================',
+        '          聚會分賬結算報表',
+        '========================================',
+        `【聚會名稱】: ${state.partyName || '未命名聚會'}`,
+        `【聚會日期】: ${state.partyDate}`,
+        `【結算貨幣】: ${settleCurr}`,
+        `【參與成員】: ${peopleNames.join(', ')}`,
+        '',
+        '--- 每人實際消費統計 ---',
+        ...peopleNames.map(p => `• ${p}: ${getCurrSymbol(settleCurr)}${fmtNum(totalSpent[p])} ${settleCurr}`),
+        '--- 最終結算與轉賬指引 ---',
+        ...(transfers.length ? transfers.map(t => `👉 ${t.from} 應轉賬給 ${t.to}：${getCurrSymbol(settleCurr)}${fmtNum(t.amount)} ${settleCurr}`) : ['大家已經互不相欠，無需轉賬！']),
+        '========================================',
+      ].join('\n');
+    }
+
+    // ==================== MAIN RENDER ====================
+    function render() {
+      saveState();
+      const root = document.getElementById('app');
+      if (state.creating) {
+        root.innerHTML = renderCreateExpenseView();
+        bindCreateExpenseEvents();
+        return;
+      }
+
+      let body = '';
+      if (state.tab === 'home') body = renderHomeView();
+      else if (state.tab === 'groups') body = renderGroupsView();
+      else if (state.tab === 'activity') body = renderActivityView();
+      else body = renderSettingsView();
+
+      root.innerHTML = `
+        <div class="flex-1 flex flex-col px-4 pt-5 pb-32">${body}</div>
+
+        <!-- Floating Create Expenses CTA -->
+        ${state.tab !== 'settings' ? `
+          <div class="fixed bottom-[86px] left-1/2 -translate-x-1/2 w-full max-w-[460px] px-4 flex justify-end pointer-events-none z-20">
+            <button id="fab-create" class="pointer-events-auto px-5 py-3.5 rounded-full bg-mint hover:bg-mintDark text-white font-bold text-[15px] shadow-fab flex items-center gap-2 active:scale-95 transition">
+              <span class="text-xl leading-none font-normal">+</span>
+              <span>${t('createExpenses')}</span>
+            </button>
+          </div>
+        ` : ''}
+
+        <!-- Floating Pill Bottom Navigation -->
+        <div class="fixed bottom-4 left-1/2 -translate-x-1/2 w-full max-w-[460px] px-4 z-30">
+          <nav class="bg-white/95 backdrop-blur rounded-full shadow-pill border border-[#E5ECEA] grid grid-cols-4 py-2 px-1">
+            ${[
+              { id: 'home', label: t('navHome'), icon: 'M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z' },
+              { id: 'groups', label: t('navGroups'), icon: 'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z' },
+              { id: 'activity', label: t('navActivity'), icon: 'M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-5-5.91V4a1 1 0 0 0-2 0v1.09A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z' },
+              { id: 'settings', label: t('navSettings'), icon: 'M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.02 7.02 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.74 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.04.24.25.42.5.42h3.84c.25 0 .46-.18.5-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z' },
+            ].map(t => {
+              const active = state.tab === t.id;
+              return `
+                <button data-nav="${t.id}" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-full transition ${active ? 'bg-mintSoft text-mint font-bold' : 'text-ink hover:text-mint'}">
+                  <svg class="w-5 h-5 mb-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="${t.icon}"/></svg>
+                  <span class="text-[11px] leading-none">${t.label}</span>
+                </button>
+              `;
+            }).join('')}
+          </nav>
+        </div>
+      `;
+
+      bindNavEvents();
+      if (state.tab === 'home') bindHomeEvents();
+      else if (state.tab === 'groups') bindGroupsEvents();
+      else if (state.tab === 'activity') bindActivityEvents();
+      else bindSettingsEvents();
+    }
+
+    function bindNavEvents() {
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.onclick = () => {
+          state.tab = btn.dataset.nav;
+          render();
+        };
+      });
+      const fab = document.getElementById('fab-create');
+      if (fab) fab.onclick = () => openCreateExpense(-1);
+    }
+
+    // ==================== HOME TAB ====================
+    function renderHomeView() {
+      const { settleCurr, balances, totalOwe, totalLent } = computeSettlement();
+      const sym = getCurrSymbol(settleCurr);
+      const recent = state.expenses.slice(-3).reverse();
+
+      const recentHtml = recent.length === 0
+        ? `<div class="py-10 text-center text-[15px] text-inkMuted font-medium">${t('noRecentActivity')}</div>`
+        : `<div class="space-y-2.5">${recent.map((exp, rIdx) => {
+            const idx = state.expenses.length - 1 - rIdx;
+            return `
+              <button data-exp-idx="${idx}" class="home-exp-item w-full text-left card-soft px-4 py-3.5 flex items-center justify-between active:scale-[0.99] transition">
+                <div class="min-w-0 pr-3">
+                  <div class="font-bold text-[15px] text-ink truncate">${exp.name}</div>
+                  <div class="text-xs text-inkMuted mt-0.5">${exp.date} · Paid by ${exp.payers.map(p => p.name).join(', ')}</div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="text-[15px] font-extrabold text-mint tabular-nums">${getCurrSymbol(exp.currency)}${fmtNum(exp.amount)}</div>
+                  <div class="text-[10px] text-inkMuted font-semibold">${exp.currency}</div>
+                </div>
+              </button>
+            `;
+          }).join('')}</div>`;
+
+      const friendsHtml = state.people.length === 0
+        ? `<div class="card-soft py-6 text-center text-sm text-inkMuted">${t('noFriendsYet')}</div>`
+        : `<div class="space-y-2.5">${state.people.map((person, pIdx) => {
+            const name = person.name;
+            const bal = balances[name] || 0;
+            const balText = Math.abs(bal) < 0.01
+              ? `<span class="text-sm text-inkMuted font-medium">${t('noDebts')}</span>`
+              : bal > 0
+                ? `<span class="text-sm font-bold text-mint tabular-nums">${t('gets')} ${sym}${fmtNum(bal)}</span>`
+                : `<span class="text-sm font-bold text-danger tabular-nums">${t('owes')} ${sym}${fmtNum(-bal)}</span>`;
+            return `
+              <div class="friend-swipe-wrap relative overflow-hidden rounded-[22px] select-none" data-p-idx="${pIdx}">
+                <div class="absolute inset-y-0 right-0 w-24 bg-danger text-white flex items-center justify-center font-bold text-sm">
+                  Delete
+                </div>
+                <div class="friend-row relative z-10 card-soft px-4 py-3.5 flex items-center justify-between transition-transform duration-150 touch-pan-y">
+                  <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-11 h-11 rounded-full bg-mintSoft text-mint flex items-center justify-center shrink-0">
+                      <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5z"/></svg>
+                    </div>
+                    <span class="text-[16px] font-semibold text-ink truncate flex items-center">${name}${formatMultBadge(name)}</span>
+                  </div>
+                  ${balText}
+                </div>
+              </div>
+            `;
+          }).join('')}</div>`;
+
+      return `
+        <!-- Top Header -->
+        <div class="flex items-center justify-between mb-5">
+          <div class="px-4 py-2 rounded-full bg-white shadow-card text-[20px] font-extrabold text-ink tracking-tight">${t('appTitle')}</div>
+          <div class="flex items-center gap-1.5 bg-white shadow-card rounded-full p-1">
+            <button id="btn-quick-report" title="Settlement Report" class="w-9 h-9 rounded-full flex items-center justify-center text-mint hover:bg-mintSoft transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            </button>
+            <button id="btn-quick-group" title="Group Settings" class="w-9 h-9 rounded-full flex items-center justify-center text-mint border-2 border-mint/30 hover:bg-mintSoft transition">
+              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Summary Balance Card -->
+        <div class="card-soft p-5 mb-6 flex items-center justify-between">
+          <div class="space-y-4">
+            <div>
+              <div class="text-[15px] font-bold text-ink">${t('totalOwe')}</div>
+              <div class="text-sm ${totalOwe > 0.01 ? 'text-danger font-bold tabular-nums' : 'text-inkMuted'} mt-0.5">
+                ${totalOwe > 0.01 ? `${sym}${fmtNum(totalOwe)} ${settleCurr}` : t('noOwes')}
+              </div>
+            </div>
+            <div>
+              <div class="text-[15px] font-bold text-ink">${t('totalLent')}</div>
+              <div class="text-sm ${totalLent > 0.01 ? 'text-mint font-bold tabular-nums' : 'text-inkMuted'} mt-0.5">
+                ${totalLent > 0.01 ? `${sym}${fmtNum(totalLent)} ${settleCurr}` : t('noLents')}
+              </div>
+            </div>
+          </div>
+          <button id="btn-summary-menu" class="w-11 h-11 rounded-full bg-bgApp flex items-center justify-center text-ink hover:bg-mintSoft hover:text-mint transition">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M4 6h16v2H4V6zm0 5h12v2H4v-2zm0 5h16v2H4v-2z"/></svg>
+          </button>
+        </div>
+
+        <!-- Recent Activity -->
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-[17px] font-bold text-ink">${t('recentActivity')}</h2>
+          <button id="btn-view-all" class="text-sm font-semibold text-inkMuted hover:text-mint">${t('viewAll')}</button>
+        </div>
+        <div class="mb-6">${recentHtml}</div>
+
+        <!-- All Friends -->
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-[17px] font-bold text-ink">${t('allFriends')}</h2>
+          <button id="btn-add-friend-quick" class="w-9 h-9 rounded-full flex items-center justify-center text-ink hover:bg-white transition" title="Add Friend">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+          </button>
+        </div>
+        ${friendsHtml}
+      `;
+    }
+
+    function bindHomeEvents() {
+      document.getElementById('btn-view-all').onclick = () => { state.tab = 'activity'; render(); };
+      document.getElementById('btn-quick-report').onclick = () => { state.tab = 'activity'; render(); };
+      document.getElementById('btn-summary-menu').onclick = () => { state.tab = 'activity'; render(); };
+      document.getElementById('btn-quick-group').onclick = () => { state.tab = 'groups'; render(); };
+      document.getElementById('btn-add-friend-quick').onclick = openAddFriendModal;
+      document.querySelectorAll('.home-exp-item').forEach(btn => {
+        btn.onclick = () => openCreateExpense(parseInt(btn.dataset.expIdx, 10));
+      });
+      bindFriendRowGestures();
+    }
+
+    function bindFriendRowGestures() {
+      const DELETE_REVEAL = 96;
+      const DELETE_THRESHOLD = 140;
+
+      document.querySelectorAll('.friend-swipe-wrap').forEach(wrap => {
+        const idx = parseInt(wrap.dataset.pIdx, 10);
+        const row = wrap.querySelector('.friend-row');
+        const delZone = wrap.querySelector('.absolute.inset-y-0.right-0');
+        if (!row || !state.people[idx]) return;
+
+        let startX = 0;
+        let startY = 0;
+        let currentX = 0;
+        let isDragging = false;
+        let isHorizontalSwipe = false;
+        let longPressTimer = null;
+        let longPressTriggered = false;
+
+        const clearHold = () => {
+          if (longPressTimer) {
+            clearTimeout(longPressTimer);
+            longPressTimer = null;
+          }
+        };
+
+        const setTranslate = (x, animate = false) => {
+          row.style.transition = animate ? 'transform 180ms ease' : 'none';
+          row.style.transform = `translateX(${x}px)`;
+        };
+
+        const deleteFriend = () => {
+          const removed = state.people[idx];
+          state.people.splice(idx, 1);
+          render();
+          showToast(`Deleted ${removed?.name || 'friend'}`);
+        };
+
+        if (delZone) {
+          delZone.onclick = (e) => {
+            e.stopPropagation();
+            deleteFriend();
+          };
+        }
+
+        const onStart = (clientX, clientY) => {
+          startX = clientX;
+          startY = clientY;
+          currentX = 0;
+          isDragging = true;
+          isHorizontalSwipe = false;
+          longPressTriggered = false;
+          clearHold();
+          longPressTimer = setTimeout(() => {
+            longPressTriggered = true;
+            isDragging = false;
+            setTranslate(0, true);
+            openEditFriendModal(idx);
+          }, 1000);
+        };
+
+        const onMove = (clientX, clientY, e) => {
+          if (!isDragging) return;
+          const dx = clientX - startX;
+          const dy = clientY - startY;
+
+          if (!isHorizontalSwipe) {
+            if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+              isHorizontalSwipe = true;
+              clearHold();
+            } else if (Math.abs(dy) > 10) {
+              clearHold();
+              return;
+            }
+          }
+
+          if (isHorizontalSwipe) {
+            if (e && e.cancelable) e.preventDefault();
+            currentX = Math.min(0, Math.max(-DELETE_THRESHOLD, dx));
+            setTranslate(currentX, false);
+          }
+        };
+
+        const onEnd = () => {
+          clearHold();
+          if (longPressTriggered) return;
+          if (!isDragging) return;
+          isDragging = false;
+
+          if (currentX <= -DELETE_THRESHOLD * 0.85) {
+            setTranslate(-wrap.offsetWidth, true);
+            setTimeout(deleteFriend, 160);
+          } else if (currentX < -45) {
+            setTranslate(-DELETE_REVEAL, true);
+          } else {
+            setTranslate(0, true);
+          }
+        };
+
+        row.addEventListener('touchstart', e => {
+          const tTouch = e.touches[0];
+          if (tTouch) onStart(tTouch.clientX, tTouch.clientY);
+        }, { passive: true });
+
+        row.addEventListener('touchmove', e => {
+          const tTouch = e.touches[0];
+          if (tTouch) onMove(tTouch.clientX, tTouch.clientY, e);
+        }, { passive: false });
+
+        row.addEventListener('touchend', onEnd);
+        row.addEventListener('touchcancel', () => { clearHold(); setTranslate(0, true); });
+
+        row.addEventListener('mousedown', e => {
+          if (e.button !== 0) return;
+          onStart(e.clientX, e.clientY);
+          const handleMouseMove = moveEv => onMove(moveEv.clientX, moveEv.clientY, moveEv);
+          const handleMouseUp = () => {
+            window.removeEventListener('mousemove', handleMouseMove);
+            window.removeEventListener('mouseup', handleMouseUp);
+            onEnd();
+          };
+          window.addEventListener('mousemove', handleMouseMove);
+          window.addEventListener('mouseup', handleMouseUp);
+        });
+      });
+    }
+
+    function openEditFriendModal(idx) {
+      const person = state.people[idx];
+      if (!person) return;
+      const oldName = person.name;
+      openModal(`
+        <div class="card-soft w-full max-w-[340px] p-6 shadow-pill">
+          <h3 class="text-lg font-bold text-ink text-center mb-4">Edit Friend</h3>
+          <input id="edit-friend-name" type="text" value="${oldName}" placeholder="Friend name" class="w-full px-4 py-3 rounded-2xl bg-bgApp text-[15px] outline-none border border-[#DFE7E5] focus:border-mint mb-3" />
+          <div class="flex items-center justify-between px-3 py-2.5 rounded-2xl bg-bgApp border border-[#DFE7E5] mb-4">
+            <span class="text-xs font-bold text-inkMuted">Multiplier</span>
+            <div class="flex items-center gap-1.5">
+              <span class="text-sm font-bold text-ink">x</span>
+              <input id="edit-friend-mult" type="number" step="0.1" min="0.1" value="${person.multiplier ?? 1}" class="w-20 px-2 py-1 rounded-xl bg-white text-right text-sm font-bold tabular-nums outline-none border border-[#DFE7E5]" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <button id="ef-cancel" class="py-2.5 rounded-2xl bg-bgApp text-inkMuted font-semibold">Cancel</button>
+            <button id="ef-ok" class="py-2.5 rounded-2xl bg-mint text-white font-bold">Save</button>
+          </div>
+        </div>
+      `);
+      const nameInp = document.getElementById('edit-friend-name');
+      const multInp = document.getElementById('edit-friend-mult');
+      nameInp.focus();
+      document.getElementById('ef-cancel').onclick = closeModal;
+      const save = () => {
+        const nextName = (nameInp.value || '').trim();
+        const mult = parseFloat(multInp.value);
+        if (!nextName) return showToast('Please enter a name');
+        if (state.people.some((p, i) => i !== idx && p.name === nextName)) return showToast('Name already exists');
+        const multiplier = Number.isFinite(mult) && mult > 0 ? mult : 1;
+
+        state.people[idx] = { name: nextName, multiplier };
+        if (nextName !== oldName) {
+          state.expenses.forEach(exp => {
+            exp.payers.forEach(p => { if (p.name === oldName) p.name = nextName; });
+            exp.split.forEach(s => { if (s.name === oldName) s.name = nextName; });
+          });
+        }
+        closeModal();
+        render();
+        showToast(`Updated ${nextName}`);
+      };
+      document.getElementById('ef-ok').onclick = save;
+      nameInp.onkeydown = e => { if (e.key === 'Enter') save(); };
+    }
+
+    function openAddFriendModal() {
+      openModal(`
+        <div class="card-soft w-full max-w-[340px] p-6 shadow-pill">
+          <h3 class="text-lg font-bold text-ink text-center mb-4">${t('addFriendTitle')}</h3>
+          <input id="modal-friend-name" type="text" placeholder="${t('addFriendPlaceholder')}" class="w-full px-4 py-3 rounded-2xl bg-bgApp text-[15px] outline-none border border-[#DFE7E5] focus:border-mint mb-3" />
+          <div class="flex items-center justify-between px-3 py-2.5 rounded-2xl bg-bgApp border border-[#DFE7E5] mb-4">
+            <span class="text-xs font-bold text-inkMuted">${t('multiplierLabel')}</span>
+            <div class="flex items-center gap-1.5">
+              <span class="text-sm font-bold text-ink">x</span>
+              <input id="modal-friend-mult" type="number" step="0.1" min="0.1" value="1" class="w-20 px-2 py-1 rounded-xl bg-white text-right text-sm font-bold tabular-nums outline-none border border-[#DFE7E5]" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <button id="mf-cancel" class="py-2.5 rounded-2xl bg-bgApp text-inkMuted font-semibold">${t('cancel')}</button>
+            <button id="mf-ok" class="py-2.5 rounded-2xl bg-mint text-white font-bold">${t('add')}</button>
+          </div>
+        </div>
+      `);
+      const inp = document.getElementById('modal-friend-name');
+      const multInp = document.getElementById('modal-friend-mult');
+      inp.focus();
+      document.getElementById('mf-cancel').onclick = closeModal;
+      const submit = () => {
+        const name = (inp.value || '').trim();
+        const mult = parseFloat(multInp.value);
+        if (!name) return showToast(t('enterFriendName'));
+        if (state.people.some(p => p.name === name)) return showToast(t('nameAlreadyExists'));
+        const multiplier = Number.isFinite(mult) && mult > 0 ? mult : 1;
+        state.people.push({ name, multiplier });
+        closeModal();
+        render();
+        showToast(`${t('addedFriend')} ${name}`);
+      };
+      document.getElementById('mf-ok').onclick = submit;
+      inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
+    }
+
+    // ==================== GROUPS TAB (Party Info, Currencies & Friends) ====================
+    function renderGroupsView() {
+      const currMap = getCurrencyMap();
+      const currKeys = Object.keys(currMap);
+      if (currKeys.length && !currKeys.includes(state.settleCurrency)) {
+        state.settleCurrency = currKeys[0];
+      }
+
+      return `
+        <h1 class="text-[24px] font-extrabold text-ink mb-4">${t('groupsTitle')}</h1>
+
+        <div class="card-soft p-5 space-y-3.5 mb-4">
+          <div class="text-xs font-bold uppercase tracking-wider text-inkMuted">${t('groupDetails')}</div>
+          <div>
+            <label class="text-xs text-inkMuted block mb-1">${t('groupName')}</label>
+            <input id="g-name" type="text" value="${state.partyName}" placeholder="例如：日本東京 5 日遊" class="w-full px-3.5 py-2.5 rounded-2xl bg-bgApp text-[15px] font-medium outline-none border border-[#DFE7E5] focus:border-mint" />
+          </div>
+          <div>
+            <label class="text-xs text-inkMuted block mb-1">${t('groupDate')}</label>
+            <input id="g-date" type="date" value="${state.partyDate}" class="w-full px-3.5 py-2.5 rounded-2xl bg-bgApp text-[15px] font-medium outline-none border border-[#DFE7E5] focus:border-mint" />
+          </div>
+        </div>
+
+        <div class="card-soft p-5 mb-4">
+          <div class="flex items-center justify-between mb-2">
+            <div class="text-xs font-bold uppercase tracking-wider text-inkMuted">${t('currenciesRates')}</div>
+            <button id="g-add-curr" class="text-xs px-3 py-1 rounded-full bg-mintSoft text-mint font-bold">${t('addCurrency')}</button>
+          </div>
+          <div class="divide-y divide-[#EEF3F2]">
+            ${state.currencies.map((c, idx) => `
+              <div class="flex flex-wrap items-center gap-2 py-2.5">
+                <select data-c-idx="${idx}" class="g-c-code px-3 py-2 rounded-xl bg-bgApp text-sm font-bold outline-none">
+                  ${PRESET_CURRENCIES.map(p => `<option value="${p}" ${c.code === p ? 'selected' : ''}>${p}</option>`).join('')}
+                </select>
+                ${c.code === '自訂' ? `<input data-c-idx="${idx}" type="text" value="${c.custom || ''}" placeholder="代號" class="g-c-custom w-20 px-2.5 py-2 rounded-xl bg-bgApp text-sm outline-none" />` : ''}
+                <div class="flex items-center gap-1.5 ml-auto">
+                  <span class="text-xs text-inkMuted">Rate</span>
+                  <input data-c-idx="${idx}" type="number" step="0.0001" min="0.0001" value="${c.rate}" class="g-c-rate w-24 px-2.5 py-2 rounded-xl bg-bgApp text-sm text-right font-bold tabular-nums outline-none" />
+                  ${state.currencies.length > 1 ? `<button data-c-del="${idx}" class="g-c-del w-8 h-8 rounded-xl bg-red-50 text-danger text-xs font-bold">✕</button>` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+          <div class="pt-3 mt-1 border-t border-[#EEF3F2] flex items-center justify-between">
+            <span class="text-sm font-semibold text-ink">${t('settleCurrency')}</span>
+            <select id="g-settle" class="px-3 py-1.5 rounded-xl bg-mintSoft text-mint text-sm font-bold outline-none">
+              ${currKeys.map(k => `<option value="${k}" ${state.settleCurrency === k ? 'selected' : ''}>${k}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="card-soft p-5">
+          <div class="text-xs font-bold uppercase tracking-wider text-inkMuted mb-3">${t('members')} (${state.people.length})</div>
+          <div class="flex gap-2 mb-3">
+            <input id="g-person-input" type="text" placeholder="${t('addFriendPlaceholder')}" class="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl bg-bgApp text-[15px] outline-none border border-[#DFE7E5] focus:border-mint" />
+            <div class="flex items-center gap-1 px-2.5 rounded-2xl bg-bgApp border border-[#DFE7E5] shrink-0">
+              <span class="text-xs font-bold text-inkMuted">x</span>
+              <input id="g-person-mult" type="number" step="0.1" min="0.1" value="1" class="w-14 bg-transparent text-right text-sm font-bold tabular-nums outline-none" />
+            </div>
+            <button id="g-add-person" class="px-4 py-2.5 rounded-2xl bg-mint text-white text-sm font-bold shrink-0">${t('add')}</button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            ${state.people.map((person, i) => `
+              <span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-mintSoft text-mintDark text-sm font-semibold">
+                <span>${person.name}</span>
+                ${Math.abs((person.multiplier || 1) - 1) >= 0.0001 ? `<span class="text-[11px] font-bold opacity-85">x${person.multiplier}</span>` : ''}
+                <button data-p-del="${i}" class="g-p-del text-xs hover:text-danger ml-0.5">✕</button>
+              </span>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function bindGroupsEvents() {
+      document.getElementById('g-name').oninput = e => { state.partyName = e.target.value; saveState(); };
+      document.getElementById('g-date').onchange = e => { state.partyDate = e.target.value; saveState(); };
+      document.getElementById('g-settle').onchange = e => { state.settleCurrency = e.target.value; saveState(); };
+
+      document.getElementById('g-add-curr').onclick = () => {
+        state.currencies.push({ code: 'RMB', custom: '', rate: 1.1 });
+        render();
+      };
+      document.querySelectorAll('.g-c-code').forEach(el => {
+        el.onchange = () => {
+          state.currencies[parseInt(el.dataset.cIdx, 10)].code = el.value;
+          ensureValidSettleCurrency();
+          render();
+        };
+      });
+      document.querySelectorAll('.g-c-custom').forEach(el => {
+        el.oninput = () => { state.currencies[parseInt(el.dataset.cIdx, 10)].custom = el.value; saveState(); };
+      });
+      document.querySelectorAll('.g-c-rate').forEach(el => {
+        el.oninput = () => { state.currencies[parseInt(el.dataset.cIdx, 10)].rate = parseFloat(el.value) || 0; saveState(); };
+      });
+      document.querySelectorAll('.g-c-del').forEach(el => {
+        el.onclick = () => {
+          state.currencies.splice(parseInt(el.dataset.cDel, 10), 1);
+          ensureValidSettleCurrency();
+          render();
+        };
+      });
+
+      const addP = () => {
+        const inp = document.getElementById('g-person-input');
+        const multInp = document.getElementById('g-person-mult');
+        const name = (inp.value || '').trim();
+        if (!name) return;
+        if (state.people.some(p => p.name === name)) return showToast('名字已經存在');
+        const mult = parseFloat(multInp?.value);
+        const multiplier = Number.isFinite(mult) && mult > 0 ? mult : 1;
+        state.people.push({ name, multiplier });
+        render();
+      };
+      document.getElementById('g-add-person').onclick = addP;
+      document.getElementById('g-person-input').onkeydown = e => { if (e.key === 'Enter') addP(); };
+      document.querySelectorAll('.g-p-del').forEach(el => {
+        el.onclick = () => { state.people.splice(parseInt(el.dataset.pDel, 10), 1); render(); };
+      });
+    }
+
+    // ==================== ACTIVITY TAB (History & Settlement) ====================
+    function renderActivityView() {
+      const { settleCurr, totalSpent, transfers, currencies } = computeSettlement();
+      const sym = getCurrSymbol(settleCurr);
+
+      const transferHtml = transfers.length
+        ? transfers.map(tItem => `
+            <div class="flex items-center justify-between p-3.5 rounded-2xl bg-bgApp">
+              <span class="text-sm font-bold text-ink">${tItem.from} <span class="text-inkMuted mx-1">→</span> ${tItem.to}</span>
+              <span class="text-base font-extrabold text-mint tabular-nums">${sym}${fmtNum(tItem.amount)} ${settleCurr}</span>
+            </div>
+          `).join('')
+        : `<div class="text-sm text-inkMuted text-center py-4">${t('noTransfersNeeded')}</div>`;
+
+      const expHtml = state.expenses.length === 0
+        ? `<div class="text-sm text-inkMuted text-center py-6">${t('noExpensesYet')}</div>`
+        : state.expenses.map((exp, idx) => {
+            const rate = currencies[exp.currency] || 1;
+            return `
+              <div class="flex items-center justify-between py-3 border-b border-[#EEF3F2] last:border-b-0">
+                <div class="min-w-0 pr-2">
+                  <div class="font-bold text-sm text-ink truncate">${exp.name}</div>
+                  <div class="text-[11px] text-inkMuted">${exp.date} · ${exp.payers.map(x => `${x.name} ${getCurrSymbol(exp.currency)}${fmtNum(x.amount)}`).join(', ')}</div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <div class="text-right mr-1">
+                    <div class="text-sm font-bold text-mint tabular-nums">${getCurrSymbol(exp.currency)}${fmtNum(exp.amount)}</div>
+                    ${exp.currency !== settleCurr ? `<div class="text-[10px] text-inkMuted">≈ ${sym}${fmtNum(exp.amount * rate)}</div>` : ''}
+                  </div>
+                  <button data-edit="${idx}" class="act-edit px-2.5 py-1 rounded-lg bg-bgApp text-xs font-semibold text-ink">${t('edit')}</button>
+                  <button data-del="${idx}" class="act-del px-2 py-1 rounded-lg bg-red-50 text-xs font-semibold text-danger">✕</button>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+      return `
+        <h1 class="text-[24px] font-extrabold text-ink mb-4">${t('activityTitle')}</h1>
+
+        <div class="card-soft p-5 mb-4">
+          <div class="text-xs font-bold uppercase tracking-wider text-inkMuted mb-3">${t('settlementTransfers')}</div>
+          <div class="space-y-2">${transferHtml}</div>
+        </div>
+
+        <div class="card-soft p-5 mb-4">
+          <div class="text-xs font-bold uppercase tracking-wider text-inkMuted mb-2">${t('totalSpent')} (${settleCurr})</div>
+          <div class="divide-y divide-[#EEF3F2]">
+            ${state.people.map(p => `
+              <div class="flex items-center justify-between py-2.5">
+                <span class="text-sm font-semibold text-ink flex items-center">${p.name}${formatMultBadge(p.name)}</span>
+                <span class="text-sm font-bold text-ink tabular-nums">${sym}${fmtNum(totalSpent[p.name])}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="card-soft p-5 mb-4">
+          <div class="text-xs font-bold uppercase tracking-wider text-inkMuted mb-1">${t('allExpenses')} (${state.expenses.length})</div>
+          <div>${expHtml}</div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <button id="btn-copy-report" class="py-3 rounded-2xl bg-mintSoft text-mintDark font-bold text-sm">${t('copyReport')}</button>
+          <button id="btn-download-report" class="py-3 rounded-2xl bg-mint text-white font-bold text-sm">${t('downloadTxt')}</button>
+        </div>
+      `;
+    }
+
+    function bindActivityEvents() {
+      document.querySelectorAll('.act-edit').forEach(b => {
+        b.onclick = () => openCreateExpense(parseInt(b.dataset.edit, 10));
+      });
+      document.querySelectorAll('.act-del').forEach(b => {
+        b.onclick = () => {
+          state.expenses.splice(parseInt(b.dataset.del, 10), 1);
+          render();
+          showToast('已刪除項目');
+        };
+      });
+      document.getElementById('btn-copy-report').onclick = () => {
+        const ta = document.createElement('textarea');
+        ta.value = generateReportText();
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('已複製結算報表');
+      };
+      document.getElementById('btn-download-report').onclick = () => {
+        const blob = new Blob([generateReportText()], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${state.partyName || '聚會'}_${state.partyDate}.txt`;
+        a.click();
+        showToast('已下載 .txt 報表');
+      };
+    }
+
+    // ==================== SETTINGS TAB ====================
+    function renderSettingsView() {
+      const isEn = state.lang !== 'zh';
+      return `
+        <h1 class="text-[24px] font-extrabold text-ink mb-4">${t('settingsTitle')}</h1>
+
+        <div class="card-soft p-5 mb-4">
+          <div class="mb-3">
+            <div class="font-bold text-ink">${t('languageTitle')}</div>
+            <div class="text-xs text-inkMuted mt-0.5">${t('languageDesc')}</div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-bgApp">
+            <button type="button" data-lang="en" class="lang-btn py-2.5 rounded-xl text-sm font-bold transition ${isEn ? 'bg-mint text-white shadow-sm' : 'text-inkMuted hover:text-ink'}">English</button>
+            <button type="button" data-lang="zh" class="lang-btn py-2.5 rounded-xl text-sm font-bold transition ${!isEn ? 'bg-mint text-white shadow-sm' : 'text-inkMuted hover:text-ink'}">繁體中文</button>
+          </div>
+        </div>
+
+        <div class="card-soft p-5 space-y-4">
+          <div>
+            <div class="font-bold text-ink">${t('resetTitle')}</div>
+            <div class="text-xs text-inkMuted mt-0.5">${t('resetDesc')}</div>
+          </div>
+          <button id="btn-reset-all" class="w-full py-3 rounded-2xl bg-red-50 text-danger font-bold text-sm">${t('resetBtn')}</button>
+        </div>
+      `;
+    }
+
+    function bindSettingsEvents() {
+      document.querySelectorAll('.lang-btn').forEach(btn => {
+        btn.onclick = () => {
+          state.lang = btn.dataset.lang;
+          render();
+          showToast(state.lang === 'zh' ? '已切換至繁體中文' : 'Switched to English');
+        };
+      });
+      document.getElementById('btn-reset-all').onclick = () => {
+        openModal(`
+          <div class="card-soft w-full max-w-[340px] p-6 shadow-pill text-center">
+            <h3 class="text-lg font-bold text-ink mb-2">重設所有資料？</h3>
+            <p class="text-sm text-inkMuted mb-5">此操作將清空目前的聚會、朋友與使費紀錄。</p>
+            <div class="grid grid-cols-2 gap-3">
+              <button id="rs-cancel" class="py-2.5 rounded-2xl bg-bgApp text-inkMuted font-semibold">取消</button>
+              <button id="rs-ok" class="py-2.5 rounded-2xl bg-danger text-white font-bold">確定重設</button>
+            </div>
+          </div>
+        `);
+        document.getElementById('rs-cancel').onclick = closeModal;
+        document.getElementById('rs-ok').onclick = () => {
+          state = defaultState();
+          closeModal();
+          render();
+          showToast('已重設為新聚會');
+        };
+      };
+    }
+
+    // ==================== CREATE EXPENSE SCREEN (Matching Ref 1 & 2) ====================
+    function openCreateExpense(editIdx) {
+      const peopleNames = getPeopleNames();
+      if (!peopleNames.length) {
+        state.tab = 'groups';
+        render();
+        return showToast('請先加入至少一位朋友');
+      }
+      const currKeys = Object.keys(getCurrencyMap());
+      state.editingIndex = editIdx;
+      if (editIdx >= 0) {
+        const exp = state.expenses[editIdx];
+        formDraft = {
+          date: exp.date,
+          name: exp.name,
+          currency: exp.currency,
+          amount: String(exp.amount),
+          note: exp.note || '',
+          payers: Object.fromEntries(peopleNames.map(p => {
+            const f = exp.payers.find(x => x.name === p);
+            return [p, f ? String(f.amount) : ''];
+          })),
+          splits: Object.fromEntries(peopleNames.map(p => {
+            const f = exp.split.find(x => x.name === p);
+            return [p, f ? { checked: true, mode: f.mode, value: f.value ? String(f.value) : '' } : { checked: false, mode: 0, value: '' }];
+          })),
+        };
+      } else {
+        formDraft = {
+          date: todayISO(),
+          name: '',
+          currency: currKeys[0] || 'HKD',
+          amount: '',
+          note: '',
+          payers: Object.fromEntries(peopleNames.map((p, i) => [p, i === 0 ? '' : ''])),
+          splits: Object.fromEntries(peopleNames.map(p => [p, { checked: true, mode: 0, value: '' }])),
+        };
+      }
+      state.creating = true;
+      render();
+      window.scrollTo({ top: 0 });
+    }
+
+    function getPayerSummary() {
+      const peopleNames = getPeopleNames();
+      const sym = getCurrSymbol(formDraft.currency);
+      const filled = Object.entries(formDraft.payers)
+        .map(([name, v]) => ({ name, amount: parseFloat(v) || 0 }))
+        .filter(x => x.amount > 0);
+      if (!filled.length) {
+        const amt = parseFloat(formDraft.amount) || 0;
+        const first = peopleNames[0] || 'You';
+        return amt > 0 ? `${first} ${sym}${fmtNum(amt)}` : first;
+      }
+      return filled.map(x => `${x.name} ${sym}${fmtNum(x.amount)}`).join(', ');
+    }
+
+    function getSplitSummary() {
+      const checked = Object.values(formDraft.splits).filter(s => s.checked);
+      const hasCustom = checked.some(s => s.mode === 2);
+      const hasRem = checked.some(s => s.mode === 1);
+      if (hasCustom) return t('custom');
+      if (hasRem) return t('remainder');
+      return t('equally');
+    }
+
+    function renderCreateExpenseView() {
+      const currKeys = Object.keys(getCurrencyMap());
+      const amtNum = parseFloat(formDraft.amount) || 0;
+      const canSubmit = (formDraft.name || '').trim().length > 0 && amtNum > 0;
+
+      return `
+        <div class="flex-1 flex flex-col px-4 pt-5 pb-28 min-h-screen bg-bgApp">
+          <!-- Header -->
+          <div class="relative flex items-center justify-center mb-5">
+            <button id="ce-cancel" class="absolute left-0 px-4 py-1.5 rounded-full bg-white shadow-card text-mint font-bold text-[15px] active:scale-95 transition">${t('cancel')}</button>
+            <h1 class="text-[19px] font-bold text-ink">${state.editingIndex >= 0 ? t('editExpense') : t('createExpenses')}</h1>
+          </div>
+
+          <!-- Amount Hero Card -->
+          <div class="card-soft p-6 mb-4 text-center">
+            <div class="text-[11px] font-bold uppercase tracking-widest text-inkMuted mb-3">${t('howMuch')} <span class="text-danger">*</span></div>
+            <div class="flex items-center justify-center gap-3">
+              <select id="ce-curr" class="bg-transparent text-2xl font-extrabold text-ink outline-none cursor-pointer">
+                ${currKeys.map(k => `<option value="${k}" ${formDraft.currency === k ? 'selected' : ''}>${getCurrSymbol(k)} ${k}</option>`).join('')}
+              </select>
+              <div id="ce-amt" class="min-w-[120px] text-center text-[46px] font-extrabold ${amtNum > 0 ? 'text-ink' : 'text-[#B6BEBC]'} tabular-nums select-none">${amtNum > 0 ? fmtNum(amtNum) : '0'}</div>
+            </div>
+          </div>
+
+          <!-- Select Group Row -->
+          <button id="ce-group" class="card-soft px-4 py-3.5 mb-4 flex items-center justify-between text-left">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-full bg-mintSoft text-mint flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+              </div>
+              <div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-inkMuted">${t('selectGroup')} <span class="text-danger">*</span></div>
+                <div class="text-[15px] font-bold text-ink">${state.partyName || t('chooseGroup')}</div>
+              </div>
+            </div>
+            <span class="text-inkMuted text-xl">›</span>
+          </button>
+
+          <!-- Description -->
+          <div class="mb-4">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-inkMuted mb-1.5 px-1">${t('description')} <span class="text-danger">*</span></div>
+            <div class="card-soft px-4 py-3.5 flex items-center gap-2.5">
+              <span class="text-inkMuted text-base">✎</span>
+              <input id="ce-name" type="text" value="${formDraft.name}" placeholder="${t('whatFor')}" class="w-full bg-transparent text-[15px] font-medium text-ink outline-none placeholder:text-[#A8B2AF]" />
+            </div>
+          </div>
+
+          <!-- Paid By / Split Dual Cards -->
+          <div class="grid grid-cols-[1.45fr_0.85fr] gap-3 mb-4">
+            <button id="ce-paid-by" class="card-soft px-4 py-3.5 text-left active:scale-[0.98] transition min-w-0">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-inkMuted mb-1">${t('paidBy')} <span class="text-danger">*</span></div>
+              <div class="text-[13px] font-bold text-mint truncate leading-snug">${getPayerSummary()} ⌄</div>
+            </button>
+            <button id="ce-split" class="card-soft px-3.5 py-3.5 text-left active:scale-[0.98] transition min-w-0">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-inkMuted mb-1">${t('split')} <span class="text-danger">*</span></div>
+              <div class="text-[13px] font-bold text-mint truncate leading-snug">${getSplitSummary()} ⌄</div>
+            </button>
+          </div>
+
+          <!-- Transaction Date -->
+          <div class="card-soft px-4 py-3 mb-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-full bg-mintSoft text-mint flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              </div>
+              <span class="text-[12px] font-bold uppercase tracking-wider text-inkMuted">${t('transactionDate')}</span>
+            </div>
+            <input id="ce-date" type="date" value="${formDraft.date}" class="px-3 py-1.5 rounded-xl bg-bgApp text-sm font-bold text-ink outline-none border border-[#DFE7E5] focus:border-mint" />
+          </div>
+
+          <!-- Note -->
+          <div class="card-soft p-4 mb-6">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-inkMuted mb-1.5">${t('note')}</div>
+            <input id="ce-note" type="text" value="${formDraft.note || ''}" placeholder="${t('notePlaceholder')}" class="w-full bg-transparent text-[15px] text-ink outline-none placeholder:text-[#A8B2AF]" />
+          </div>
+        </div>
+
+        <!-- Sticky Bottom Submit CTA -->
+        <div class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[460px] p-4 bg-gradient-to-t from-bgApp via-bgApp to-transparent">
+          <button id="ce-submit" class="w-full py-3.5 rounded-full font-bold text-[16px] flex items-center justify-center gap-2 shadow-fab transition active:scale-[0.98] ${canSubmit ? 'bg-mint hover:bg-mintDark text-white' : 'bg-[#BFCAC7] text-white/90'}">
+            <span class="w-5 h-5 rounded-full bg-white text-ink/80 flex items-center justify-center text-xs font-extrabold">✓</span>
+            <span>${state.editingIndex >= 0 ? t('saveChanges') : t('createExpenses')}</span>
+          </button>
+        </div>
+      `;
+    }
+
+    function bindCreateExpenseEvents() {
+      const updateSubmitStyle = () => {
+        const amtNum = parseFloat(formDraft.amount) || 0;
+        const ok = (formDraft.name || '').trim().length > 0 && amtNum > 0;
+        const btn = document.getElementById('ce-submit');
+        if (!btn) return;
+        btn.className = `w-full py-3.5 rounded-full font-bold text-[16px] flex items-center justify-center gap-2 shadow-fab transition active:scale-[0.98] ${ok ? 'bg-mint hover:bg-mintDark text-white' : 'bg-[#BFCAC7] text-white/90'}`;
+      };
+
+      document.getElementById('ce-curr').onchange = e => {
+        formDraft.currency = e.target.value;
+        render();
+      };
+      document.getElementById('ce-name').oninput = e => { formDraft.name = e.target.value; updateSubmitStyle(); };
+      document.getElementById('ce-note').oninput = e => { formDraft.note = e.target.value; };
+      document.getElementById('ce-date').onchange = e => { formDraft.date = e.target.value; render(); };
+      document.getElementById('ce-group').onclick = () => {
+        state.creating = false;
+        state.editingIndex = -1;
+        formDraft = null;
+        state.tab = 'groups';
+        render();
+      };
+      document.getElementById('ce-paid-by').onclick = openPayersModal;
+      document.getElementById('ce-split').onclick = openSplitModal;
+
+      document.getElementById('ce-submit').onclick = () => {
+        const name = (formDraft.name || '').trim();
+        const payers = Object.entries(formDraft.payers)
+          .map(([n, v]) => ({ name: n, amount: parseFloat(v) || 0 }))
+          .filter(x => x.amount > 0);
+        const amount = Math.round(payers.reduce((sum, p) => sum + p.amount, 0) * 100) / 100;
+        formDraft.amount = amount > 0 ? String(amount) : '';
+        updateSubmitStyle();
+
+        if (!name || amount <= 0) {
+          return showToast(state.lang === 'zh' ? '請輸入項目名稱並填寫付錢人金額' : 'Please enter a description and at least one payer amount');
+        }
+
+        const split = Object.entries(formDraft.splits)
+          .filter(([_, s]) => s.checked)
+          .map(([n, s]) => ({ name: n, mode: s.mode, value: parseFloat(s.value) || 0 }));
+        if (!split.length) return showToast('請至少勾選一位分攤人員');
+
+        const item = { date: formDraft.date, name, payers, amount, currency: formDraft.currency, split, note: (formDraft.note || '').trim() };
+        if (state.editingIndex >= 0) {
+          state.expenses[state.editingIndex] = item;
+          showToast(`已更新「${name}」`);
+        } else {
+          state.expenses.push(item);
+          showToast(`已新增「${name}」`);
+        }
+        state.creating = false;
+        state.editingIndex = -1;
+        formDraft = null;
+        state.tab = 'home';
+        render();
+      };
+    }
+
+    function openPayersModal() {
+      const sym = getCurrSymbol(formDraft.currency);
+      const peopleNames = getPeopleNames();
+      const totalAmt = parseFloat(formDraft.amount) || 0;
+      const calcPaidSum = () => Object.values(formDraft.payers).reduce((s, v) => s + (parseFloat(v) || 0), 0);
+
+      openModal(`
+        <div class="card-soft w-full max-w-[360px] p-5 shadow-pill">
+          <h3 class="text-lg font-bold text-ink text-center mb-1">${t('whoPaidTitle')}</h3>
+          <p class="text-xs text-inkMuted text-center mb-3">${t('whoPaidSubtitle')}</p>
+          <div class="flex items-center justify-between px-3 py-2 rounded-2xl bg-mintSoft/60 mb-3 text-xs font-bold">
+            <span class="text-inkMuted">${t('expenseTotalLabel')}: <span class="text-ink tabular-nums">${sym}${fmtNum(totalAmt)}</span></span>
+            <span id="mp-sum-badge" class="tabular-nums text-mintDark">${t('paidTotalLabel')}: ${sym}${fmtNum(calcPaidSum())}</span>
+          </div>
+          <div class="space-y-2 max-h-60 overflow-y-auto mb-4">
+            ${peopleNames.map(p => `
+              <div class="flex items-center justify-between p-2.5 rounded-2xl bg-bgApp">
+                <span class="text-sm font-semibold text-ink flex items-center">${p}${formatMultBadge(p)}</span>
+                <div class="flex items-center gap-1">
+                  <span class="text-xs text-inkMuted">${sym}</span>
+                  <input data-mp="${p}" type="number" step="0.01" min="0" placeholder="0.00" value="${formDraft.payers[p] ?? ''}" class="mp-inp w-24 px-2.5 py-1.5 rounded-xl bg-white text-right text-sm font-bold tabular-nums outline-none border border-[#DFE7E5]" />
+                </div>
+              </div>
+            `).join('')}
+          </div>
+          <button id="mp-done" class="w-full py-3 rounded-full bg-mint text-white font-bold">${t('done')}</button>
+        </div>
+      `);
+      const badge = document.getElementById('mp-sum-badge');
+      const updateBadge = () => {
+        const sum = calcPaidSum();
+        const mismatch = totalAmt > 0 && sum > 0 && Math.abs(sum - totalAmt) > 0.01;
+        badge.textContent = `${t('paidTotalLabel')}: ${sym}${fmtNum(sum)}`;
+        badge.className = `tabular-nums ${mismatch ? 'text-danger' : 'text-mintDark'}`;
+      };
+      updateBadge();
+      document.querySelectorAll('.mp-inp').forEach(inp => {
+        inp.oninput = () => {
+          formDraft.payers[inp.dataset.mp] = inp.value;
+          const sum = calcPaidSum();
+          formDraft.amount = sum > 0 ? String(Math.round(sum * 100) / 100) : '';
+          updateBadge();
+        };
+      });
+      document.getElementById('mp-done').onclick = () => {
+        const sum = calcPaidSum();
+        if (sum > 0) {
+          formDraft.amount = String(Math.round(sum * 100) / 100);
+        }
+        closeModal();
+        render();
+      };
+    }
+
+    function openSplitModal() {
+      const peopleNames = getPeopleNames();
+      function renderSplitContent() {
+        openModal(`
+          <div class="card-soft w-full max-w-[380px] p-5 shadow-pill">
+            <h3 class="text-lg font-bold text-ink text-center mb-3">${t('splitSettings')}</h3>
+            <div class="space-y-2 max-h-64 overflow-y-auto mb-4">
+              ${peopleNames.map(p => {
+                const s = formDraft.splits[p] || { checked: true, mode: 0, value: '' };
+                return `
+                  <div class="grid grid-cols-12 items-center gap-2 p-2.5 rounded-2xl bg-bgApp">
+                    <label class="col-span-4 flex items-center gap-1.5 cursor-pointer min-w-0">
+                      <input type="checkbox" data-ms-chk="${p}" class="ms-chk w-4 h-4 accent-[#25B99A] shrink-0" ${s.checked ? 'checked' : ''} />
+                      <span class="text-sm font-semibold truncate flex items-center">${p}${formatMultBadge(p)}</span>
+                    </label>
+                    <select data-ms-mode="${p}" class="ms-mode col-span-4 px-2 py-1.5 rounded-xl bg-white text-xs font-bold outline-none" ${s.checked ? '' : 'disabled'}>
+                      <option value="0" ${s.mode === 0 ? 'selected' : ''}>${t('splitEqual')}</option>
+                      <option value="1" ${s.mode === 1 ? 'selected' : ''}>${t('splitRemainder')}</option>
+                      <option value="2" ${s.mode === 2 ? 'selected' : ''}>${t('splitCustom')}</option>
+                    </select>
+                    <input type="number" step="0.01" min="0" data-ms-val="${p}" placeholder="0.00" value="${s.value ?? ''}" class="ms-val col-span-4 px-2 py-1.5 rounded-xl bg-white text-xs text-right font-bold tabular-nums outline-none ${s.checked && s.mode === 2 ? '' : 'opacity-40'}" ${s.checked && s.mode === 2 ? '' : 'disabled'} />
+                  </div>
+                `;
+              }).join('')}
+            </div>
+            <button id="ms-done" class="w-full py-3 rounded-full bg-mint text-white font-bold">${t('done')}</button>
+          </div>
+        `);
+        document.querySelectorAll('.ms-chk').forEach(el => {
+          el.onchange = () => { formDraft.splits[el.dataset.msChk].checked = el.checked; renderSplitContent(); };
+        });
+        document.querySelectorAll('.ms-mode').forEach(el => {
+          el.onchange = () => { formDraft.splits[el.dataset.msMode].mode = parseInt(el.value, 10); renderSplitContent(); };
+        });
+        document.querySelectorAll('.ms-val').forEach(el => {
+          el.oninput = () => { formDraft.splits[el.dataset.msVal].value = el.value; };
+        });
+        document.getElementById('ms-done').onclick = () => { closeModal(); render(); };
+      }
+      renderSplitContent();
+    }
+
+    render();
+  </script>
+</body>
+</html>
